@@ -1,0 +1,1044 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<meta name="theme-color" content="#06213a">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Regatta">
+<link rel="manifest" href="manifest.json">
+<title>Azzura Regatta & Laylines</title>
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<style>
+:root{
+  --navy:#06213a;--bg:#081826;--p:#0f2c3f;--h:#0b2131;--ln:#28556d;
+  --teal:#2dd4bf;--ac:#168ba9;--green:#22c55e;--g2:#35d99a;
+  --orange:#f59e0b;--red:#ef4444;--r2:#ff4d5e;
+  --text:#f2f8ff;--muted:#9bbad4;--ov:#061621ee
+}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{margin:0;height:100%;background:var(--bg);color:var(--text);font-family:system-ui,-apple-system,"Segoe UI",Roboto,Arial,sans-serif;overflow:hidden}
+
+/* Conteneur global en étages */
+#shell{position:fixed;inset:0;display:flex;flex-direction:column;background:var(--bg)}
+#floorBar{position:relative;z-index:3000}
+#floorBar{
+  flex:none;display:flex;align-items:center;gap:6px;flex-wrap:wrap;
+  padding-left:calc(6px + env(safe-area-inset-left,0px));
+  padding-right:calc(6px + env(safe-area-inset-right,0px));
+  background:#041524;border-bottom:1px solid var(--ln);
+  padding:calc(6px + env(safe-area-inset-top,0px)) 8px 6px;
+  z-index:3000;
+}
+.brand{display:flex;align-items:center;gap:6px;padding-right:4px}
+.brand .logo{width:24px;height:24px;border-radius:6px;background:linear-gradient(135deg,var(--teal),#0ea5e9);display:grid;place-items:center;font-size:13px}
+.brand b{font-size:10px;font-weight:900;letter-spacing:-0.2px;line-height:1.05;white-space:nowrap}
+@media (max-width:420px){
+  .brand b{font-size:10px}
+  .floorSwitch button{font-size:10px;padding:7px 1px}
+  #btnFullApp{padding:5px 6px}
+}
+
+.floorSwitch{flex:1;display:flex;background:#0a253a;border:1px solid var(--ln);border-radius:10px;padding:2px;gap:2px}
+.floorSwitch button{
+  flex:1;border:0;border-radius:8px;padding:7px 2px;font-size:11px;font-weight:800;
+  background:transparent;color:var(--muted);cursor:pointer;transition:background .15s,color .15s
+}
+.floorSwitch button.active{background:var(--teal);color:#04202f}
+
+#gpsGlobal{
+  flex:none;flex-shrink:0;min-width:64px;display:flex;align-items:center;gap:4px;
+  margin-left:auto;
+  background:#ffffff14;border:1px solid #ffffff26;border-radius:999px;
+  padding:5px 7px;font-size:10px;font-weight:800;color:var(--text);cursor:pointer
+}
+#gpsDot{width:7px;height:7px;border-radius:50%;background:var(--red)}
+#gpsGlobal.ok #gpsDot{background:var(--green)}
+#gpsGlobal.good #gpsDot{background:var(--green)}
+#gpsGlobal.medium #gpsDot{background:var(--orange)}
+#gpsGlobal.weak #gpsDot{background:var(--red)}
+#btnFullApp.on{background:var(--teal);color:#04202f;border-color:var(--teal)}
+#gpsGlobal.wait #gpsDot{background:var(--orange);animation:pulse 1s infinite}
+@keyframes pulse{50%{opacity:.3}}
+
+.floor{flex:1;min-height:0;display:none;flex-direction:column;position:relative}
+.floor.active{display:flex}
+
+/* ==================== ÉTAGE 1 : DÉPART ==================== */
+#floor-depart{
+  background:var(--navy);user-select:none;
+  max-width:560px;width:100%;margin:0 auto;
+  padding:8px 12px calc(10px + env(safe-area-inset-bottom,0px));
+}
+.dep-head{display:flex;align-items:center;justify-content:space-between;flex:none}
+.dep-head span{font-size:10px;color:var(--teal);font-weight:800;letter-spacing:1px;text-transform:uppercase}
+#btnHelpDep{
+  width:28px;height:28px;padding:0;border-radius:50%;font-size:14px;font-weight:900;
+  background:#ffffff14;color:var(--text);border:1px solid #ffffff2b;cursor:pointer
+}
+#depMain{flex:1 1 auto;min-height:0;overflow-y:auto;display:flex;flex-direction:column;justify-content:safe center;gap:8px;padding:4px 0}
+#depMain>*{flex:none}
+#timer{font-variant-numeric:tabular-nums;font-weight:900;font-size:min(22vw,92px);line-height:1;text-align:center;letter-spacing:-1px;cursor:pointer}
+#timer.warn{color:var(--orange)}
+#timer.go{color:var(--green)}
+#state{font-size:17px;font-weight:900;text-align:center;padding:7px 8px;border-radius:999px;background:#041829cc;border:2px solid #2a5580;white-space:nowrap}
+#state.early{color:var(--orange);border-color:var(--orange)}
+#state.good{color:var(--green);border-color:var(--green)}
+#state.late{color:#ff8a8a;border-color:var(--red)}
+#state.crossed{color:#fff;border-color:var(--red);background:#b91c1ccc}
+.grid{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.grid .cell:nth-child(5){grid-column:1/3}
+.cell{background:#0b2d4af0;border:1px solid #2a5580;border-radius:12px;padding:8px 4px;text-align:center}
+.cell b{display:block;font-size:26px;font-weight:900;font-variant-numeric:tabular-nums;white-space:nowrap}
+.cell small{font-size:10px;color:var(--muted);text-transform:uppercase;font-weight:800;white-space:nowrap}
+.dep-btns{flex:none;display:flex;gap:8px;margin-top:8px}
+.dep-btns button{
+  flex:1;border:0;font-weight:900;font-family:inherit;cursor:pointer;
+  color:#04202f;background:var(--teal);border-radius:12px;padding:14px 4px;font-size:15px
+}
+.dep-btns button:active{transform:scale(.96)}
+.dep-btns button.ghost{background:#ffffff14;color:var(--text);border:1px solid #ffffff2b}
+.dep-btns button.go{background:var(--green);color:#052712}
+.dep-btns button.red{background:var(--red);color:#fff}
+
+#helpDep{
+  position:fixed;inset:0;z-index:4000;background:var(--navy);color:var(--text);
+  display:none;overflow-y:auto;padding:calc(14px + env(safe-area-inset-top,0px)) 16px calc(16px + env(safe-area-inset-bottom,0px));
+  -webkit-overflow-scrolling:touch
+}
+#helpDep.show{display:block}
+#helpDep h2{margin:0 0 8px;font-size:17px;color:var(--teal)}
+#helpDep h3{margin:12px 0 4px;font-size:12px;color:var(--teal);text-transform:uppercase;letter-spacing:1px}
+#helpDep p,#helpDep li{font-size:13px;line-height:1.4;margin:3px 0}
+#helpDep ol,#helpDep ul{padding-left:18px;margin:4px 0}
+#helpDep .o{color:var(--orange)}#helpDep .g{color:var(--green)}#helpDep .r{color:#ff8a8a}
+#helpDep button{width:100%;border:0;border-radius:12px;padding:14px;font-weight:900;background:var(--teal);color:#04202f;margin-top:14px;cursor:pointer}
+
+/* ==================== ÉTAGE 2 : LAYLINES ==================== */
+#floor-laylines{overflow-y:auto;-webkit-overflow-scrolling:touch}
+#layTop{position:sticky;top:0;z-index:2000;background:var(--h);border-bottom:1px solid var(--ln)}
+#layTop nav{display:flex;gap:3px;padding:5px 6px}
+#layTop nav button{flex:1;border:0;border-radius:10px;background:none;color:var(--text);font-size:13px;padding:8px 0;cursor:pointer;font-weight:600}
+#layTop nav button.on{background:var(--ac)}
+#layMain{max-width:780px;width:100%;margin:0 auto;padding:8px 10px calc(24px + env(safe-area-inset-bottom,0px))}
+#layMain button,#layMain input,#layMain select{font:inherit;color:var(--text);background:var(--h);border:1px solid var(--ln);border-radius:12px;padding:10px}
+#layMain button{cursor:pointer}
+#layMain input,#layMain select{width:100%;margin:5px 0 12px}
+#layMain label{display:block;font-size:12px;color:#9dc4d8}
+.page{display:none}.page.active{display:block}
+.panel{background:var(--p);padding:14px;border-radius:16px;margin:10px 0;border:1px solid var(--ln)}
+.row{display:flex;gap:6px;flex-wrap:wrap;margin:8px 0}.row button{flex:1}
+.on{background:var(--ac)!important}
+details.panel summary{font-weight:700;cursor:pointer;list-style:none}
+details.panel summary::-webkit-details-marker{display:none}
+details.panel summary::after{content:'＋';float:right;color:#9dc4d8}
+details.panel[open] summary::after{content:'−'}
+details.panel ul,details.panel ol{padding-left:20px;margin:10px 0 0;line-height:1.5}
+details.panel p{line-height:1.5;margin:10px 0 0}
+.hl{margin:0;color:#9dc4d8;line-height:1.5}
+.g{color:var(--g2);font-weight:700}.r{color:var(--r2);font-weight:700}
+
+#stage{position:relative;height:58vh;min-height:310px;border-radius:18px;overflow:hidden;isolation:isolate}
+#map{position:absolute;inset:0}
+#stage.fs{position:fixed;inset:0;height:100dvh;z-index:9999;border-radius:0}
+.hud{position:absolute;top:8px;left:8px;right:8px;z-index:1100;display:grid;grid-template-columns:repeat(4,1fr);gap:4px;pointer-events:none}
+.hud div{background:var(--ov);border-radius:10px;text-align:center;padding:4px 0 5px}
+.hud small{display:block;font-size:11px;color:#9dc4d8}
+.hud b{font-size:19px;white-space:nowrap}
+#tools{position:absolute;top:74px;left:10px;right:10px;display:flex;justify-content:space-between;z-index:1200;pointer-events:none}
+.stack{display:flex;flex-direction:column;gap:6px;pointer-events:auto}
+.stack button{width:42px;height:42px;border-radius:50%;padding:0!important;background:var(--ov)!important;font-size:19px}
+#tackPop{position:absolute;top:74px;right:60px;z-index:1250;background:var(--ov);border:1px solid var(--ln);border-radius:14px;padding:10px 14px;min-width:165px;max-width:210px;display:none}
+#tackPop .side{font-size:15px;font-weight:700;margin-bottom:6px}
+#tackPop .side.tribord{color:var(--g2)}#tackPop .side.babord{color:var(--r2)}
+#tackPop .rw{display:flex;justify-content:space-between;gap:12px;padding:3px 0}
+#tackPop .rw small{font-size:12px;color:#9dc4d8}
+#tackPop .rw b{font-size:17px;white-space:nowrap}
+#tackPop .warn{margin-top:6px;font-size:13px;font-weight:700;color:#ff6b7a;display:none}
+
+#toast{
+  position:fixed;left:50%;transform:translateX(-50%);bottom:24px;z-index:5000;
+  background:#041829f2;border:1px solid var(--teal);padding:7px 14px;border-radius:999px;
+  font-size:12px;font-weight:800;opacity:0;transition:opacity .25s;pointer-events:none;max-width:92vw;text-align:center
+}
+#toast.show{opacity:1}
+</style>
+</head>
+<body>
+<div id="shell">
+  <!-- BANDEAU PERMANENT PAR ÉTAGE -->
+  <div id="floorBar">
+    <div class="brand"><div class="logo">⛵</div><b>Regatta<br>by Azzura</b></div>
+    <div class="floorSwitch">
+      <button id="swDepart" class="active" data-floor="floor-depart">1. Départ</button>
+      <button id="swLaylines" data-floor="floor-laylines">2. Laylines</button>
+    </div>
+    <button id="btnFullApp" title="Plein écran total" style="flex:none;border:1px solid #ffffff26;background:#ffffff14;color:#f2f8ff;border-radius:999px;padding:5px 7px;font-size:10px;font-weight:800;cursor:pointer">⛶</button>
+    <button id="gpsGlobal" title="Activer / Arrêter le GPS"><div id="gpsDot"></div><span id="gpsState">GPS</span></button>
+  </div>
+
+  <!-- ==================== ÉTAGE 1 : DÉPART ==================== -->
+  <section id="floor-depart" class="floor active">
+    <div class="dep-head">
+      <span>Procédure de départ</span>
+      <button id="btnHelpDep" aria-label="Aide Départ">?</button>
+    </div>
+    <div id="depMain">
+      <div id="timer">05:00</div>
+      <div id="state">PRÊT</div>
+      <div class="grid">
+        <div class="cell"><b id="dist">—</b><small>dist. m</small></div>
+        <div class="cell"><b id="eta">—</b><small>temps ligne</small></div>
+        <div class="cell"><b id="margin">—</b><small>marge s</small></div>
+        <div class="cell"><b id="speed">0.0</b><small>nœuds</small></div>
+        <div class="cell"><b id="status">—</b><small>ligne</small></div>
+      </div>
+    </div>
+    <div class="dep-btns">
+      <button id="btnCom" class="ghost">⚑ Comité</button>
+      <button id="btnPin" class="ghost">▲ Bouée</button>
+    </div>
+    <div class="dep-btns">
+      <button id="btnStart" class="go">▶ Départ</button>
+      <button id="btnToLay" class="ghost">➔ Laylines</button>
+    </div>
+  </section>
+
+  <!-- ==================== ÉTAGE 2 : LAYLINES ==================== -->
+  <section id="floor-laylines" class="floor">
+    <div id="layTop">
+      <nav>
+        <button data-tab="carte" class="on">Carte</button>
+        <button data-tab="bouees">Bouées</button>
+        <button data-tab="vent">Vent</button>
+        <button data-tab="reglages">Réglages</button>
+        <button data-tab="aide">Aide</button>
+      </nav>
+    </div>
+    <div id="layMain">
+      <section id="carte" class="page active">
+        <div id="stage">
+          <div id="map"></div>
+          <div class="hud">
+            <div><small>SOG kn</small><b id="sog">—</b></div>
+            <div><small id="cogL">COG</small><b id="cog">—</b></div>
+            <div><small>Cap bouée</small><b id="brg">—</b></div>
+            <div><small>Distance</small><b id="dst">—</b></div>
+          </div>
+          <div id="tools">
+            <div class="stack"><button id="zin">＋</button><button id="zout">−</button></div>
+            <div class="stack">
+              <button id="place">📍</button><button id="show">⤢</button>
+              <button id="follow">➤</button><button id="tackBtn" class="on">⇄</button><button id="full">⛶</button>
+            </div>
+          </div>
+          <div id="tackPop"><div class="side" id="tpSide">—</div>
+            <div class="rw"><small>Distance</small><b id="tpDist">—</b></div>
+            <div class="rw"><small>Nouveau cap</small><b id="tpHdg">—</b></div>
+            <div class="warn" id="tpWarn">⚠ Terre sur le trajet</div>
+          </div>
+        </div>
+        <div class="row"><button id="traceBtn">Trace</button><button id="saveQuick">Enregistrer bouée</button><button id="clearTrace">Effacer trace</button></div>
+        <small id="activeName" style="color:#9dc4d8">Aucune bouée active.</small>
+      </section>
+
+      <section id="bouees" class="page">
+        <div class="panel"><h3>Poser une bouée</h3>
+          <label>Latitude<input id="lat" placeholder="43.10"></label>
+          <label>Longitude<input id="lon" placeholder="6.00"></label>
+          <button id="manual">Afficher ces coordonnées</button></div>
+        <div class="panel"><h3>Mes bouées</h3>
+          <select id="plist"></select>
+          <div class="row"><button id="use">Activer</button><button id="del">Supprimer</button></div>
+          <label>Nom<input id="pname" placeholder="Bouée 1"></label>
+          <button id="save">Enregistrer la bouée active</button></div>
+      </section>
+
+      <section id="vent" class="page">
+        <div class="panel"><h3>Vent</h3>
+          <label>TWD (°) : direction d'où vient le vent<input id="twd" type="number" value="0"></label>
+          <label>Angle de près (°)<input id="angle" type="number" value="45" min="20" max="80"></label>
+          <label>Cap manuel (facultatif, sinon COG du GPS)<input id="hdg" type="number" placeholder="Facultatif"></label>
+          <p style="font-size:12px;color:#9dc4d8">Vert : tribord amures. Rouge : bâbord amures. Point jaune : virement. Point rouge ✕ : terre sur le trajet. Modèle sans courant ni dérive.</p></div>
+      </section>
+
+      <section id="reglages" class="page">
+        <div class="panel"><h3>Navigation</h3>
+          <div class="row"><button id="wakeBtn">Écran allumé</button><button id="gpxBtn">Exporter GPX</button></div>
+          <p id="traceStatus" style="font-size:12px;color:#9dc4d8">Trace vide.</p></div>
+        <div class="panel"><h3>Détection de la terre</h3>
+          <p id="coastStatus" style="font-size:13px;color:#9dc4d8">Zone visible. Chargement…</p>
+          <button id="coastReload">Recharger la zone visible</button><button id="coastLoadVisible">🌍 Télécharger la côte autour de la carte</button>
+          <p style="font-size:12px;color:#9dc4d8">Déplace la carte au centre de ta zone de navigation, puis appuie sur « Télécharger la côte ». Une zone d’environ 60 km × 80 km est chargée autour du centre.</p>
+          <label style="margin-top:10px">Zones de côte enregistrées</label>
+          <select id="zoneList"><option value="">— Aucune zone enregistrée —</option></select>
+          <div class="row"><button id="zoneUse">Afficher cette zone</button><button id="zoneDel">Supprimer cette zone</button></div>
+          <p id="zoneInfo" style="font-size:12px;color:#9dc4d8">Aucune zone enregistrée.</p></div>
+      </section>
+
+      <section id="aide" class="page">
+        <div class="panel"><h3>Aide · Laylines</h3>
+          <p><b>En plein écran :</b> balaye le petit bandeau gris vers la gauche ou la droite pour atteindre les autres boutons, notamment <b>GPS</b>.</p><p class="hl">Laylines by Azzura t'aide à savoir quand virer pour atteindre une bouée au près. Touche un titre pour l'ouvrir.</p></div>
+        <details class="panel" open><summary>1. Démarrage rapide</summary><ol>
+          <li>Onglet <b>Vent</b> : saisis le <b>TWD</b>, la direction d'<u>où vient</u> le vent (ex. 270 = vent d'ouest).</li>
+          <li>Appuie sur <b>GPS</b> en haut à droite et autorise la localisation.</li>
+          <li>Appuie sur <b>📍</b>, puis touche la carte à l'endroit de la bouée (ou utilise une bouée enregistrée).</li>
+          <li>Avance : le bandeau, les laylines et le point de virement se mettent à jour.</li></ol></details>
+        <details class="panel"><summary>2. Le bandeau du haut</summary><ul>
+          <li><b>SOG kn</b> : vitesse fond en nœuds.</li>
+          <li><b>COG</b> : cap fond GPS (visible dès ~1 nœud) ou « Cap saisi » si manuel.</li>
+          <li><b>Cap bouée</b> : direction directe vers la bouée.</li>
+          <li><b>Distance</b> : distance bateau → bouée (m ou nm).</li></ul></details>
+        <details class="panel"><summary>3. Les icônes de la carte</summary><ul>
+          <li><b>＋ / −</b> : zoom.</li><li><b>📍</b> : poser la bouée sur la carte (déplaçable au doigt).</li>
+          <li><b>⤢</b> : cadrer bateau et bouée.</li>
+          <li><b>➤</b> : suivre le bateau.</li><li><b>⇄</b> : fenêtre « virement ».</li><li><b>⛶</b> : plein écran.</li></ul></details>
+        <details class="panel"><summary>4. Lire les lignes</summary><ul>
+          <li><span class="g">Vert</span> : tribord amures. <span class="r">Rouge</span> : bâbord amures.</li>
+          <li><b>Pointillés longs (bouée)</b> : laylines.</li>
+          <li><b>Pointillés courts (bateau)</b> : routes de près possibles.</li>
+          <li><b>Point jaune</b> : point de virement. <b>Point rouge ✕</b> : terre sur le trajet.</li></ul></details>
+      </section>
+    </div>
+  </section>
+</div>
+
+<!-- MODALE AIDE ÉTAGE 1 -->
+<div id="helpDep">
+  <h2>Mode d’emploi · Départ</h2>
+  <h3>Avant la régate</h3>
+  <ol>
+    <li>Appuie sur <b>GPS</b> en haut à droite et attends le point vert.</li>
+    <li>Passe près du comité : <b>⚑ Comité</b>. Puis près de la bouée : <b>▲ Bouée</b>.</li>
+    <li>Touche le <b>chrono</b> pour choisir 5, 4, 3 ou 1 min.</li>
+  </ol>
+  <h3>Au départ</h3>
+  <ol>
+    <li><b>▶ Départ</b> au signal d’avertissement.</li>
+    <li>Touche le chrono pendant le décompte pour le recaler à la minute la plus proche.</li>
+    <li>Bip à 1 min et 10 s, bip chaque seconde de 5 à 1, bip long à 0 (avec vibration).</li>
+    <li>Une fois la ligne franchie, bascule sur l'étage <b>2. Laylines</b> pour la navigation au près.</li>
+  <li><b>Plein écran</b> : appuie sur <b>⛶ Plein écran</b>. Pour sortir de l'application, utilise le geste <b>Accueil</b> (glisser vers le haut depuis le bas) ou le bouton <b>Accueil</b> du téléphone.</li>
+  </ol>
+  <h3>Lecture</h3>
+  <ul>
+    <li><b>Temps ligne</b> : temps pour atteindre la ligne à ta vitesse actuelle.</li>
+    <li><b>Marge</b> : temps restant moins temps ligne (<span class="o">Orange = trop tôt</span>, <span class="g">Vert = bon timing</span>, <span class="r">Rouge = tard</span>).</li>
+  </ul>
+  <button id="btnHelpDepClose">Fermer</button>
+</div>
+
+<div id="toast"></div>
+
+<script>
+'use strict';
+const $ = id => document.getElementById(id);
+const rad = d => d * Math.PI / 180;
+const norm = x => (x % 360 + 360) % 360;
+const R = 6371008.8;
+const delta = (a, b) => (a - b + 540) % 360 - 180;
+
+function toast(m) {
+  const t = $('toast'); t.textContent = m; t.classList.add('show');
+  clearTimeout(t._t); t._t = setTimeout(() => t.classList.remove('show'), 2200);
+}
+
+/* ==================== PLEIN ÉCRAN TOTAL ==================== */
+const fullApp=async()=>{
+  try{
+    if(!document.fullscreenElement){
+      await document.documentElement.requestFullscreen({navigationUI:'hide'});
+      try{await screen.orientation.lock('portrait');}catch(e){}
+      $('btnFullApp').classList.add('on');
+      $('btnFullApp').textContent='⤢ Quitter plein écran';
+      toast('Plein écran activé');
+    }else{
+      await document.exitFullscreen();
+      $('btnFullApp').classList.remove('on');
+      $('btnFullApp').textContent='⛶ Plein écran';
+      toast('Plein écran désactivé');
+    }
+    setTimeout(()=>{try{map.invalidateSize();}catch(e){}},250);
+  }catch(e){toast('Plein écran indisponible sur ce navigateur');}
+};
+$('btnFullApp').onclick=fullApp;
+document.addEventListener('fullscreenchange',()=>{
+  const on=!!document.fullscreenElement;
+  $('btnFullApp').classList.toggle('on',on);
+  $('btnFullApp').textContent=on?'⤢ Quitter plein écran':'⛶ Plein écran';
+  setTimeout(()=>{try{map.invalidateSize();}catch(e){}},250);
+});
+
+/* ==================== GESTION DES ÉTAGES ==================== */
+function setFloor(floorId) {
+  document.querySelectorAll('.floor').forEach(f => f.classList.toggle('active', f.id === floorId));
+  document.querySelectorAll('.floorSwitch button').forEach(b => b.classList.toggle('active', b.dataset.floor === floorId));
+  if (floorId === 'floor-laylines') {
+    setTimeout(() => { map.invalidateSize(); updateLaylines(true); }, 60);
+  }
+}
+$('swDepart').onclick = () => setFloor('floor-depart');
+$('swLaylines').onclick = () => setFloor('floor-laylines');
+$('btnToLay').onclick = () => setFloor('floor-laylines');
+
+/* ==================== ÉCRAN ALLUMÉ (WAKELOCK PARTAGÉ) ==================== */
+let wl = null, manualWake = false;
+async function keepAwake() {
+  try {
+    if (!('wakeLock' in navigator)) return false;
+    if (wl) return true;
+    wl = await navigator.wakeLock.request('screen');
+    wl.addEventListener('release', () => { wl = null; $('wakeBtn').classList.remove('on'); });
+    $('wakeBtn').classList.add('on');
+    return true;
+  } catch(e) { return false; }
+}
+function releaseAwake() {
+  if (wl && watchId === null && !timerRunning && !manualWake) {
+    try { wl.release(); } catch(e){}
+    wl = null;
+    $('wakeBtn').classList.remove('on');
+  }
+}
+document.addEventListener('visibilitychange', () => {
+  if (document.visibilityState === 'visible' && (watchId !== null || timerRunning || manualWake)) keepAwake();
+});
+$('wakeBtn').onclick = async () => {
+  if (manualWake || wl) {
+    manualWake = false;
+    if (wl) { try { await wl.release(); } catch{} wl = null; }
+    $('wakeBtn').classList.remove('on');
+  } else {
+    manualWake = true;
+    const ok = await keepAwake();
+    if (!ok) { manualWake = false; toast('Veille non bloquée par ce navigateur'); }
+  }
+};
+
+/* ==================== GPS UNIQUE PARTAGÉ ==================== */
+let watchId = null;
+let sharedGps = null; // coords complet GeolocationCoordinates
+let boat = null;      // {lat, lng}
+let speedKnots = 0;
+
+function gpsStart() {
+  keepAwake();
+  if (!navigator.geolocation) { toast('GPS indisponible'); return; }
+  $('gpsGlobal').className = 'wait';
+  $('gpsState').textContent = 'GPS…';
+  watchId = navigator.geolocation.watchPosition(p => {
+    sharedGps = p.coords;
+    boat = { lat: p.coords.latitude, lng: p.coords.longitude };
+    speedKnots = (p.coords.speed != null && Number.isFinite(p.coords.speed)) ? p.coords.speed * 1.943844 : 0;
+
+    const acc=p.coords.accuracy||9999;
+    $('gpsGlobal').className = acc<=15?'good':acc<=35?'medium':'weak';
+    $('gpsState').textContent = '±' + Math.round(acc) + 'm';
+
+    // Mise à jour Étage 1 (Départ)
+    updateDepart();
+
+    // Mise à jour Étage 2 (Laylines & Carte)
+    if (!boatMark) boatMark = L.marker([boat.lat, boat.lng], { icon: icon('#2fc3ff'), zIndexOffset: 1000 }).addTo(map);
+    boatMark.setLatLng([boat.lat, boat.lng]);
+    if (firstFix && !placing) { map.setView([boat.lat, boat.lng], 14); firstFix = false; }
+    else if (follow && !placing) { map.panTo([boat.lat, boat.lng], { animate: false }); }
+
+    if (traceOn && p.coords.accuracy <= 50) {
+      let l = trace[trace.length - 1];
+      if (!l || dist({ lat: l[0], lng: l[1] }, boat) > 5) {
+        trace.push([+boat.lat.toFixed(6), +boat.lng.toFixed(6), p.timestamp]);
+        track.addLatLng([boat.lat, boat.lng]);
+        $('traceStatus').textContent = 'Trace : ' + trace.length + ' points.';
+      }
+    }
+    try { localStorage.setItem('azzuraLast', JSON.stringify(boat)); } catch {}
+    updateLaylines(true);
+  }, e => {
+    $('gpsGlobal').className = '';
+    $('gpsState').textContent = 'ERR';
+    toast('GPS : ' + e.message);
+    if (e.code === 1) { watchId = null; }
+  }, { enableHighAccuracy: true, maximumAge: 1000, timeout: 15000 });
+}
+
+function gpsStop() {
+  if (watchId !== null) navigator.geolocation.clearWatch(watchId);
+  watchId = null;
+  sharedGps = null;
+  boat = null;
+  speedKnots = 0;
+  setFollow(false);
+  releaseAwake();
+  $('gpsGlobal').className = '';
+  $('gpsState').textContent = 'GPS';
+  updateDepart();
+  updateLaylines(true);
+}
+$('gpsGlobal').onclick = () => watchId === null ? gpsStart() : gpsStop();
+
+/* ==================== LOGIQUE ÉTAGE 1 : DÉPART ==================== */
+let committee = null, pin = null;
+let timerRunning = false, startTime = 0, timerId = null;
+function saveTimerState(){
+  try{
+    localStorage.setItem('azzuraTimer', JSON.stringify({
+      running: timerRunning, start: startTime, countdown, crossed: lineCrossed, side: preSide
+    }));
+  }catch(e){}
+}
+function restoreTimerState(){
+  try{
+    const s=JSON.parse(localStorage.getItem('azzuraTimer')||'null');
+    if(!s) return;
+    countdown=s.countdown||countdown;
+    if(s.running){
+      const elapsed=(Date.now()-s.start)/1000;
+      if(elapsed < countdown){
+        timerRunning=true; startTime=s.start; lineCrossed=!!s.crossed; preSide=s.side||0;
+        try{actx=actx||new (window.AudioContext||window.webkitAudioContext)();actx.resume();}catch(e){}
+        fired={}; T.forEach(k=>fired[k]=elapsed>=k);
+        $('btnStart').textContent='■ Stop'; $('btnStart').className='red';
+        timerId=setInterval(tick,250); tick();
+      }else{
+        timerRunning=false; startTime=0; lineCrossed=!!s.crossed; preSide=s.side||0;
+        $('timer').textContent='+'+fmt(Math.min(5999,elapsed-countdown));
+        $('timer').className='go';
+        setState(lineCrossed?'LIGNE FRANCHIE':'DÉPART',lineCrossed?'crossed':'good');
+        updateDepart();
+      }
+    }else{
+      $('timer').textContent=fmt(countdown);
+    }
+  }catch(e){}
+}
+let lineCrossed = false, countdown = 300, preSide = 0;
+
+const fmt = s => { s = Math.max(0, Math.round(s)); return String(Math.floor(s / 60)).padStart(2, '0') + ':' + String(s % 60).padStart(2, '0'); };
+function segDist(p, a, b) {
+  const mx = 111320 * Math.cos(rad(p.lat)), my = 111320;
+  const P = { x: p.lng * mx, y: p.lat * my }, A = { x: a.lng * mx, y: a.lat * my }, B = { x: b.lng * mx, y: b.lat * my };
+  const dx = B.x - A.x, dy = B.y - A.y, l2 = dx * dx + dy * dy;
+  let t = l2 ? ((P.x - A.x) * dx + (P.y - A.y) * dy) / l2 : 0;
+  t = Math.max(0, Math.min(1, t));
+  return Math.hypot(P.x - (A.x + t * dx), P.y - (A.y + t * dy));
+}
+function side(p, a, b) {
+  const mx = 111320 * Math.cos(rad(p.lat)), my = 111320;
+  const v = (b.lng - a.lng) * mx * ((p.lat - a.lat) * my) - (b.lat - a.lat) * my * ((p.lng - a.lng) * mx);
+  return v >= 0 ? 1 : -1;
+}
+function setState(txt, cls) { const s = $('state'); s.textContent = txt; s.className = cls || ''; }
+function saveLine() { try { localStorage.setItem('azura_line', JSON.stringify({ committee, pin })); } catch(e){} }
+function loadLine() { try { const d = JSON.parse(localStorage.getItem('azura_line') || 'null'); if (d) { committee = d.committee; pin = d.pin; } } catch(e){} }
+
+function updateDepart() {
+  $('speed').textContent = speedKnots.toFixed(1);
+  if (!boat) {
+    $('dist').textContent = '—'; $('margin').textContent = '—'; $('eta').textContent = '—'; $('status').textContent = '—';
+    if (!timerRunning) setState(watchId === null ? 'PRÊT' : 'GPS…');
+    return;
+  }
+  if (!committee || !pin) {
+    $('dist').textContent = '—'; $('margin').textContent = '—'; $('eta').textContent = '—';
+    $('status').textContent = committee ? 'BOUÉE ?' : pin ? 'COM ?' : 'LIGNE ?';
+    return;
+  }
+  const d = segDist(boat, committee, pin);
+  const sd = side(boat, committee, pin);
+  $('dist').textContent = Math.round(d);
+  const vms = speedKnots * 0.5144;
+  const eta = vms >= 0.3 ? d / vms : null;
+  $('eta').textContent = (eta !== null && eta < 5999) ? fmt(eta) : '—';
+
+  const left = timerRunning ? countdown - (Date.now() - startTime) / 1000 : countdown;
+  if (timerRunning && left <= 0) {
+    $('margin').textContent = '—'; $('eta').textContent = '—';
+    if (!preSide) preSide = sd;
+    if (sd !== preSide) lineCrossed = true;
+    $('status').textContent = lineCrossed ? 'PASSÉ' : 'AVANT';
+    setState(lineCrossed ? 'LIGNE FRANCHIE' : 'DÉPART', lineCrossed ? 'crossed' : 'good');
+    return;
+  }
+  preSide = sd;
+  $('status').textContent = 'AVANT';
+  if (!timerRunning) return;
+  if (vms < 0.3) { $('margin').textContent = '—'; $('eta').textContent = '—'; setState('VITESSE ?', ''); return; }
+  const margin = left - d / vms;
+  $('margin').textContent = (margin > 0 ? '+' : '') + Math.round(margin);
+  if (margin > 10) setState('TROP TÔT +' + Math.round(margin) + 's', 'early');
+  else if (margin >= -5) setState('BON TIMING', 'good');
+  else setState('TARD ' + Math.round(margin) + 's', 'late');
+}
+
+const T = [60, 10, 5, 4, 3, 2, 1, 0];
+let actx = null, fired = {};
+function beep(ms) {
+  try {
+    if (!actx) return;
+    const o = actx.createOscillator(), g = actx.createGain();
+    o.type = 'sine'; o.frequency.value = ms > 500 ? 880 : 1000;
+    g.gain.setValueAtTime(0.0001, actx.currentTime);
+    g.gain.exponentialRampToValueAtTime(0.9, actx.currentTime + 0.02);
+    g.gain.setValueAtTime(0.9, actx.currentTime + ms / 1000 - 0.05);
+    g.gain.exponentialRampToValueAtTime(0.0001, actx.currentTime + ms / 1000);
+    o.connect(g); g.connect(actx.destination);
+    o.start(); o.stop(actx.currentTime + ms / 1000 + 0.02);
+  } catch(e){}
+}
+function signal(ms) { beep(ms); try { navigator.vibrate && navigator.vibrate(ms); } catch(e){} }
+function tick() {
+  const left = countdown - (Date.now() - startTime) / 1000;
+  const tm = $('timer');
+  for (const k of T) { if (left <= k && !fired[k]) { fired[k] = true; signal(k === 0 ? 1200 : 150); } }
+  if (left > 0) {
+    tm.textContent = fmt(Math.ceil(left));
+    tm.className = left <= 60 ? 'warn' : '';
+  } else {
+    tm.textContent = '+' + fmt(-left);
+    tm.className = 'go';
+  }
+  updateDepart();
+}
+function startTimer() {
+  timerRunning = true; startTime = Date.now(); lineCrossed = false; preSide = 0;
+  keepAwake();
+  try { actx = actx || new (window.AudioContext || window.webkitAudioContext)(); actx.resume(); } catch(e){}
+  fired = {}; T.forEach(k => fired[k] = countdown <= k);
+  $('btnStart').textContent = '■ Stop'; $('btnStart').className = 'red';
+  timerId = setInterval(tick, 250); tick(); saveTimerState();
+}
+function stopTimer() {
+  timerRunning = false; clearInterval(timerId); releaseAwake(); saveTimerState();
+  $('btnStart').textContent = '▶ Départ'; $('btnStart').className = 'go';
+  $('timer').textContent = fmt(countdown); $('timer').className = '';
+  setState('PRÊT'); updateDepart();
+}
+
+$('btnStart').onclick = () => timerRunning ? stopTimer() : startTimer();
+$('timer').onclick = () => {
+  if (!timerRunning) {
+    countdown = countdown === 300 ? 240 : countdown === 240 ? 180 : countdown === 180 ? 60 : 300;
+    $('timer').textContent = fmt(countdown); saveTimerState();
+  } else {
+    const left = countdown - (Date.now() - startTime) / 1000;
+    if (left > 0) {
+      const t = Math.round(left / 60) * 60;
+      startTime = Date.now() - (countdown - t) * 1000;
+      fired = {}; T.forEach(k => fired[k] = t < k);
+      tick(); saveTimerState(); toast('Sync à ' + fmt(t));
+    }
+  }
+};
+$('btnCom').onclick = () => {
+  if (!boat) return toast('Active le GPS d’abord');
+  committee = { ...boat }; saveLine();
+  drawStartLine();
+  toast('Comité enregistré'); updateDepart();
+};
+$('btnPin').onclick = () => {
+  if (!boat) return toast('Active le GPS d’abord');
+  pin = { ...boat }; saveLine();
+  drawStartLine();
+  toast('Bouée départ enregistrée'); updateDepart();
+};
+$('btnHelpDep').onclick = () => $('helpDep').classList.add('show');
+$('btnHelpDepClose').onclick = () => $('helpDep').classList.remove('show');
+
+/* ==================== LOGIQUE ÉTAGE 2 : LAYLINES ==================== */
+function dist(a, b) {
+  let x = Math.sin(rad(b.lat - a.lat) / 2) ** 2 + Math.cos(rad(a.lat)) * Math.cos(rad(b.lat)) * Math.sin(rad(b.lng - a.lng) / 2) ** 2;
+  return 2 * R * Math.asin(Math.sqrt(x));
+}
+function bearing(a, b) {
+  let d = rad(b.lng - a.lng);
+  return norm(Math.atan2(Math.sin(d) * Math.cos(rad(b.lat)), Math.cos(rad(a.lat)) * Math.sin(rad(b.lat)) - Math.sin(rad(a.lat)) * Math.cos(rad(b.lat)) * Math.cos(d)) * 180 / Math.PI);
+}
+function dest(a, h, m) {
+  let t = rad(h), la = rad(a.lat), lo = rad(a.lng), d = m / R, l = Math.asin(Math.sin(la) * Math.cos(d) + Math.cos(la) * Math.sin(d) * Math.cos(t));
+  return { lat: l * 180 / Math.PI, lng: ((lo + Math.atan2(Math.sin(t) * Math.sin(d) * Math.cos(la), Math.cos(d) - Math.sin(la) * Math.sin(l))) * 180 / Math.PI + 540) % 360 - 180 };
+}
+const fmtD = m => m < 1000 ? Math.round(m) + ' m' : (m / 1852).toFixed(2) + ' nm';
+const h3 = x => String(Math.round(x) % 360).padStart(3, '0') + '°';
+let COAST_ZONES=[];
+try{COAST_ZONES=JSON.parse(localStorage.getItem('azzuraCoastZones')||'[]');}catch(e){}
+function visibleBBOX(){
+  const b=map.getBounds();
+  return [b.getSouth(), b.getWest(), b.getNorth(), b.getEast()].map(v=>+v.toFixed(4));
+}
+function bboxName(b){
+  const ns=v=>v>=0?'N':'S', ew=v=>v>=0?'E':'O';
+  return Math.abs(b[0]).toFixed(2)+'°'+ns(b[0])+' '+Math.abs(b[1]).toFixed(2)+'°'+ew(b[1])+' → '+Math.abs(b[2]).toFixed(2)+'°'+ns(b[2])+' '+Math.abs(b[3]).toFixed(2)+'°'+ew(b[3]);
+}
+function zoneFor(bbox){
+  const c=[(bbox[0]+bbox[2])/2,(bbox[1]+bbox[3])/2];
+  let best=null,bestD=1e9;
+  COAST_ZONES.forEach(z=>{
+    const zc=[(z.bbox[0]+z.bbox[2])/2,(z.bbox[1]+z.bbox[3])/2];
+    const d=Math.hypot(c[0]-zc[0],c[1]-zc[1]);
+    if(d<bestD){bestD=d;best=z;}
+  });
+  return bestD<=0.08?best:null;
+}
+let COAST = [];
+
+function segHit(ax, ay, bx, by, cx, cy, dx, dy) {
+  let d = (bx - ax) * (dy - cy) - (by - ay) * (dx - cx);
+  if (d === 0) return false;
+  let t = ((cx - ax) * (dy - cy) - (cy - ay) * (dx - cx)) / d, u = ((cx - ax) * (by - ay) - (cy - ay) * (bx - ax)) / d;
+  return t >= 0 && t <= 1 && u >= 0 && u <= 1;
+}
+function crossLand(p, q) {
+  if (!COAST.length || !p || !q) return false;
+  let minx = Math.min(p.lat, q.lat), maxx = Math.max(p.lat, q.lat), miny = Math.min(p.lng, q.lng), maxy = Math.max(p.lng, q.lng);
+  for (let i = 0; i < COAST.length; i++) {
+    let s = COAST[i];
+    if (Math.max(s[0], s[2]) < minx || Math.min(s[0], s[2]) > maxx || Math.max(s[1], s[3]) < miny || Math.min(s[1], s[3]) > maxy) continue;
+    if (segHit(p.lat, p.lng, q.lat, q.lng, s[0], s[1], s[2], s[3])) return true;
+  }
+  return false;
+}
+function parseCoast(j) {
+  let segs = [];
+  (j.elements || []).forEach(w => {
+    let g = w.geometry;
+    if (!g) return;
+    for (let i = 1; i < g.length; i++) segs.push([g[i - 1].lat, g[i - 1].lon, g[i].lat, g[i].lon]);
+  });
+  return segs;
+}
+const OVERPASS = ['https://overpass-api.de/api/interpreter', 'https://overpass.kumi.systems/api/interpreter'];
+async function loadCoast(force, bbox, initial) {
+  const st = $('coastStatus');
+  // Zone fixe, assez grande pour la navigation côtière, centrée sur la carte.
+  const c=map.getCenter();
+  bbox=[c.lat-0.30,c.lng-0.45,c.lat+0.30,c.lng+0.45].map(v=>+v.toFixed(4));
+  const zoneName=bboxName(bbox);
+  if (!force) {
+    const z=zoneFor(bbox);
+    if(z && z.segments && z.segments.length){
+      COAST=z.segments;
+      st.textContent='Côte déjà chargée : '+(z.name||'Zone')+' · '+COAST.length+' segments.';
+      fillZones(); updateLaylines(true); return;
+    }
+  }
+  const q = '[out:json][timeout:40];way["natural"="coastline"](' + bbox.join(',') + ');out geom;';
+  st.textContent='Chargement de la côte : '+zoneName+' …';
+  for (const url of OVERPASS) {
+    try {
+      const ctrl=new AbortController();
+      const to=setTimeout(()=>ctrl.abort(),40000);
+      const r=await fetch(url+'?data='+encodeURIComponent(q),{signal:ctrl.signal});
+      clearTimeout(to);
+      if(!r.ok) throw new Error('HTTP '+r.status);
+      const segs=parseCoast(await r.json());
+      if(!segs.length) throw new Error('aucune côte');
+      const segments=segs.map(s=>s.map(v=>+v.toFixed(5)));
+      COAST=segments;
+      const existing=COAST_ZONES.findIndex(z=>z.bbox.join()===bbox.join());
+      const suggested=zoneName;
+      const name=(prompt('Nom de la zone ?',suggested)||'').trim()||('Zone '+(COAST_ZONES.length+1));
+      const zone={bbox,segments,loaded:Date.now(),name};
+      if(existing>=0) COAST_ZONES[existing]=zone; else COAST_ZONES.push(zone);
+      try{
+        const compact=COAST_ZONES.map(z=>({bbox:z.bbox,segments:z.segments,loaded:z.loaded}));
+        localStorage.setItem('azzuraCoastZones',JSON.stringify(compact));
+      }catch(e){
+        // Mémoire pleine : garder seulement les 3 zones les plus récentes
+        try{
+          COAST_ZONES.sort((a,b)=>(b.loaded||0)-(a.loaded||0));
+          COAST_ZONES=COAST_ZONES.slice(0,3);
+          localStorage.setItem('azzuraCoastZones',JSON.stringify(COAST_ZONES));
+          toast('Mémoire pleine : seules les 3 dernières zones sont gardées');
+        }catch(e2){}
+      }
+      st.textContent='Côte chargée : '+name+' · '+COAST.length+' segments.';
+      fillZones(); updateLaylines(true);
+      toast('Côte chargée');
+      return;
+    } catch(e) {
+      st.textContent='Serveur indisponible, nouvel essai…';
+    }
+  }
+  st.textContent='Chargement impossible. Vérifie Internet, puis réessaie.';
+}
+
+function zoneLabel(z){
+  return (z.name||'Zone')+' · '+z.segments.length+' segments';
+}
+function fillZones(){
+  const s=$('zoneList');
+  s.innerHTML='<option value="">— Choisir une zone —</option>';
+  COAST_ZONES.forEach((z,i)=>{
+    const o=document.createElement('option');
+    o.value=i; o.textContent=zoneLabel(z);
+    s.appendChild(o);
+  });
+  if(!COAST_ZONES.length){
+    $('zoneInfo').textContent='Aucune zone enregistrée.';
+  }else{
+    $('zoneInfo').textContent=COAST_ZONES.length+' zone(s) enregistrée(s).';
+  }
+}
+$('zoneUse').onclick=()=>{
+  if($('zoneList').value==='') return;
+  const z=COAST_ZONES[+$('zoneList').value];
+  if(!z) return;
+  COAST=z.segments;
+  tab('carte');
+  setTimeout(()=>{
+    try{
+      map.invalidateSize();
+      map.fitBounds([
+        [z.bbox[0], z.bbox[1]],
+        [z.bbox[2], z.bbox[3]]
+      ], {padding:[30,30], maxZoom:12});
+      // Dessine le cadre de la zone pour la rendre visible
+      if(window.zoneFrame) map.removeLayer(zoneFrame);
+      zoneFrame=L.rectangle([[z.bbox[0],z.bbox[1]],[z.bbox[2],z.bbox[3]]],{
+        color:'#2dd4bf',weight:2,dashArray:'6 6',fillOpacity:0.04
+      }).addTo(map);
+      $('coastStatus').textContent='Côte active : '+(z.name||'Zone')+' · '+z.segments.length+' segments';
+      updateLaylines(true);
+      toast('Zone affichée : '+(z.name||'Zone'));
+    }catch(e){toast('Impossible d’afficher la zone');}
+  },80);
+};
+$('zoneDel').onclick=()=>{
+  if($('zoneList').value==='') return;
+  const z=COAST_ZONES[+$('zoneList').value];
+  if(!confirm('Supprimer la zone « '+(z.name||'Zone')+' » ?')) return;
+  COAST_ZONES.splice(+$('zoneList').value,1);
+  try{
+        const compact=COAST_ZONES.map(z=>({bbox:z.bbox,segments:z.segments,loaded:z.loaded}));
+        localStorage.setItem('azzuraCoastZones',JSON.stringify(compact));
+      }catch(e){
+        // Mémoire pleine : garder seulement les 3 zones les plus récentes
+        try{
+          COAST_ZONES.sort((a,b)=>(b.loaded||0)-(a.loaded||0));
+          COAST_ZONES=COAST_ZONES.slice(0,3);
+          localStorage.setItem('azzuraCoastZones',JSON.stringify(COAST_ZONES));
+          toast('Mémoire pleine : seules les 3 dernières zones sont gardées');
+        }catch(e2){}
+      }
+  COAST=[];
+  $('coastStatus').textContent='Aucune côte active. Charge une zone depuis la carte.';
+  fillZones(); updateLaylines(true);
+  toast('Zone supprimée');
+};
+
+let buoys = [], trace = [];
+try { buoys = JSON.parse(localStorage.getItem('azzuraBuoys')) || []; } catch {}
+try { trace = JSON.parse(localStorage.getItem('azzuraTrace')) || []; } catch {}
+let lastPos = null;
+try { lastPos = JSON.parse(localStorage.getItem('azzuraLast')); } catch {}
+try {
+  let s = JSON.parse(localStorage.getItem('azzuraSet') || '{}');
+  if (s.twd !== undefined) $('twd').value = s.twd;
+  if (s.angle !== undefined) $('angle').value = s.angle;
+} catch {}
+
+let buoy = null, follow = false, placing = false, traceOn = false, firstFix = true, boatMark = null, buoyMark = null, tackOpen = true, AS = { kind: 'wait' }, zoneFrame = null;
+const map = L.map('map', { zoomControl: false }).setView(lastPos ? [lastPos.lat, lastPos.lng] : [43.05, 6.1], lastPos ? 11 : 9);
+L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom: 19, attribution: '© OpenStreetMap' }).addTo(map);
+L.tileLayer('https://tiles.openseamap.org/seamark/{z}/{x}/{y}.png', { maxZoom: 18 }).addTo(map);
+
+const startLineLayer = L.layerGroup().addTo(map);
+const lines = L.layerGroup().addTo(map);
+const track = L.polyline(trace.map(q => [q[0], q[1]]), { color: '#ff9f43', weight: 4, interactive: false }).addTo(map);
+const icon = c => L.divIcon({ className: '', html: '<div style="width:18px;height:18px;background:' + c + ';border:3px solid white;border-radius:50%"></div>', iconSize: [18, 18], iconAnchor: [9, 9] });
+
+// Affiche la ligne de départ enregistrée à l'étage 1 sur la carte de l'étage 2
+function drawStartLine() {
+  startLineLayer.clearLayers();
+  if (committee) L.circleMarker([committee.lat, committee.lng], { radius: 6, color: '#fff', weight: 2, fillColor: '#f59e0b', fillOpacity: 1 }).bindTooltip('Comité').addTo(startLineLayer);
+  if (pin) L.circleMarker([pin.lat, pin.lng], { radius: 6, color: '#fff', weight: 2, fillColor: '#2dd4bf', fillOpacity: 1 }).bindTooltip('Bouée Départ').addTo(startLineLayer);
+  if (committee && pin) L.polyline([[committee.lat, committee.lng], [pin.lat, pin.lng]], { color: '#f59e0b', weight: 2.5, dashArray: '6 6' }).addTo(startLineLayer);
+}
+
+const wind = () => norm(Number($('twd').value) || 0);
+const angle = () => Math.max(20, Math.min(80, Number($('angle').value) || 45));
+function course() {
+  if ($('hdg').value.trim() !== '') return norm(Number($('hdg').value));
+  if (sharedGps && Number.isFinite(sharedGps.heading) && Number.isFinite(sharedGps.speed) && sharedGps.speed >= 0.5) return norm(sharedGps.heading);
+  return null;
+}
+const fmtT = s => { s = Math.max(0, Math.round(s)); return s >= 5999 ? '99:59' : Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0'); };
+
+function calc(b, h, w, a, br, d) {
+  let twa = delta(w, h), stb = twa >= 0, h2 = norm(stb ? w + a : w - a), g = delta(h2, h), s = delta(br, h);
+  let r = { tack: stb ? 'tribord' : 'bâbord', h2 };
+  if (Math.abs(s) < 0.5 || s * Math.sign(g) <= 0) { r.kind = 'fetch'; return r; }
+  if (Math.abs(s) >= Math.abs(g)) { r.kind = 'over'; return r; }
+  r.bt = d * Math.sin(rad(Math.abs(g) - Math.abs(s))) / Math.sin(rad(Math.abs(g)));
+  r.pt = dest(b, h, r.bt);
+  r.land = crossLand(b, r.pt) || crossLand(r.pt, buoy);
+  let sog = sharedGps && Number.isFinite(sharedGps.speed) ? sharedGps.speed : 0;
+  r.t = sog >= 0.5 ? r.bt / sog : null;
+  r.kind = 'tack';
+  return r;
+}
+function nav() {
+  let b = boat, w = wind(), h = course(), a = angle(), r = { kind: 'wait', h };
+  if (!b || !buoy) return r;
+  r.br = bearing(b, buoy); r.d = dist(b, buoy);
+  if (r.d < 30 || Math.abs(delta(r.br, w)) > 90) { r.kind = 'none'; return r; }
+  if (h === null) {
+    r.kind = 'nohead'; r.pts = [];
+    [w - a, w + a].forEach(c => { let q = calc(b, norm(c), w, a, r.br, r.d); if (q.kind === 'tack') r.pts.push(q); });
+    return r;
+  }
+  return Object.assign(r, calc(b, h, w, a, r.br, r.d));
+}
+function renderTackPop() {
+  let p = $('tackPop'), n = AS, s = $('tpSide');
+  let show = tackOpen && (n.kind === 'tack' || (n.kind === 'nohead' && n.pts && n.pts.length));
+  if (!show) { p.style.display = 'none'; return; }
+  p.style.display = 'block';
+  let land = false;
+  if (n.kind === 'tack') {
+    let to = n.tack === 'tribord' ? 'bâbord' : 'tribord';
+    s.textContent = 'Virer sur ' + to; s.className = 'side ' + (to === 'tribord' ? 'tribord' : 'babord');
+    $('tpDist').textContent = fmtD(n.bt) + (n.t !== null ? ' · ' + fmtT(n.t) : '');
+    $('tpHdg').textContent = h3(n.h2); land = n.land;
+  } else {
+    s.textContent = 'Prochain virement'; s.className = 'side';
+    $('tpDist').textContent = n.pts.map(q => fmtD(q.bt)).join(' / ');
+    $('tpHdg').textContent = n.pts.map(q => h3(q.h2)).join(' / ');
+    land = n.pts.some(q => q.land);
+  }
+  $('tpWarn').style.display = land ? 'block' : 'none';
+}
+$('tackBtn').onclick = () => { tackOpen = !tackOpen; $('tackBtn').classList.toggle('on', tackOpen); renderTackPop(); };
+
+function dot(q) {
+  let p = q.pt, bad = q.land;
+  L.circleMarker([p.lat, p.lng], { radius: 9, color: '#fff', weight: 3, fillColor: bad ? '#ff3b4e' : '#ffd23f', fillOpacity: 1, interactive: false }).addTo(lines);
+  if (bad) L.marker([p.lat, p.lng], { interactive: false, icon: L.divIcon({ className: '', html: '<div style="color:#fff;font:700 13px system-ui;width:18px;text-align:center;line-height:18px;margin-left:-9px;margin-top:-9px">✕</div>' }) }).addTo(lines);
+}
+function draw() {
+  lines.clearLayers();
+  let w = wind(), a = angle(), b = boat, n = AS, len = Math.max(2 * 1852, b && buoy ? dist(b, buoy) * 1.5 : 0);
+  [{ h: w - a, c: '#35d99a' }, { h: w + a, c: '#ff4d5e' }].forEach(q => {
+    if (buoy) { let e = dest(buoy, q.h + 180, len); L.polyline([[buoy.lat, buoy.lng], [e.lat, e.lng]], { color: q.c, weight: 3.5, dashArray: '14 8', interactive: false }).addTo(lines); }
+    if (b) { let e = dest(b, q.h, len); L.polyline([[b.lat, b.lng], [e.lat, e.lng]], { color: q.c, weight: 3, dashArray: '6 7', interactive: false }).addTo(lines); }
+  });
+  if (b && n.h !== null && n.h !== undefined) { let e = dest(b, n.h, len); L.polyline([[b.lat, b.lng], [e.lat, e.lng]], { color: '#2fc3ff', weight: 4, interactive: false }).addTo(lines); }
+  if (b && buoy) L.polyline([[b.lat, b.lng], [buoy.lat, buoy.lng]], { color: '#2fc3ff', weight: 2, dashArray: '3 7', interactive: false }).addTo(lines);
+  if (n.pt) dot(n);
+  if (n.pts) n.pts.forEach(dot);
+}
+let lastKey = '';
+function updateLaylines(force) {
+  let b = boat, key = [b && b.lat.toFixed(5), b && b.lng.toFixed(5), buoy && buoy.lat, buoy && buoy.lng, $('twd').value, $('angle').value, $('hdg').value, sharedGps && sharedGps.heading, COAST.length].join('|');
+  if (!force && key === lastKey) return;
+  lastKey = key; AS = nav(); let c = course();
+  $('sog').textContent = sharedGps && Number.isFinite(sharedGps.speed) && sharedGps.speed !== null ? (sharedGps.speed * 1.943844).toFixed(1) : '—';
+  $('cogL').textContent = $('hdg').value.trim() !== '' ? 'Cap saisi' : 'COG';
+  $('cog').textContent = c === null ? '—' : Math.round(c) + '°';
+  if (AS.br !== undefined) { $('brg').textContent = Math.round(AS.br) + '°'; $('dst').textContent = fmtD(AS.d); }
+  else { $('brg').textContent = $('dst').textContent = '—'; }
+  renderTackPop(); draw();
+}
+function setBuoy(p) {
+  buoy = p;
+  if (buoyMark) { map.removeLayer(buoyMark); buoyMark = null; }
+  if (p) {
+    buoyMark = L.marker([p.lat, p.lng], { icon: icon('#ff4d5e'), draggable: true }).addTo(map);
+    buoyMark.on('dragend', () => { let q = buoyMark.getLatLng(); buoy = { ...buoy, lat: q.lat, lng: q.lng }; updateLaylines(true); });
+  }
+  $('activeName').textContent = p ? 'Bouée active : ' + (p.name || 'non enregistrée') : 'Aucune bouée active.';
+  updateLaylines(true);
+}
+function setFollow(v) { follow = v; $('follow').classList.toggle('on', v); }
+function tab(id) {
+  document.querySelectorAll('.page').forEach(e => e.classList.toggle('active', e.id === id));
+  document.querySelectorAll('[data-tab]').forEach(e => e.classList.toggle('on', e.dataset.tab === id));
+  $('floor-laylines').scrollTo(0, 0);
+  setTimeout(() => map.invalidateSize(), 60);
+}
+document.querySelectorAll('[data-tab]').forEach(b => b.onclick = () => tab(b.dataset.tab));
+
+map.on('dragstart', () => setFollow(false));
+map.on('click', e => { if (!placing) return; setBuoy({ lat: e.latlng.lat, lng: e.latlng.lng }); placing = false; $('place').classList.remove('on'); });
+$('place').onclick = () => { placing = !placing; if (placing) { setFollow(false); firstFix = false; tab('carte'); } $('place').classList.toggle('on', placing); };
+$('zin').onclick = () => map.zoomIn();
+$('zout').onclick = () => map.zoomOut();
+$('show').onclick = () => {
+  let p = [boat, buoy].filter(Boolean);
+  if (!p.length) return;
+  if (p.length === 1) map.setView([p[0].lat, p[0].lng], 14);
+  else map.fitBounds(p.map(q => [q.lat, q.lng]), { paddingTopLeft: [70, 120], paddingBottomRight: [70, 60], maxZoom: 16 });
+};
+$('full').onclick = () => { $('stage').classList.toggle('fs'); setTimeout(() => map.invalidateSize(), 60); };
+$('follow').onclick = () => { if (!boat) return toast('Active le GPS d’abord'); setFollow(!follow); if (follow) map.panTo([boat.lat, boat.lng]); };
+
+$('traceBtn').onclick = () => { traceOn = !traceOn; $('traceBtn').classList.toggle('on', traceOn); $('traceBtn').textContent = traceOn ? 'Trace active' : 'Trace'; };
+$('clearTrace').onclick = () => { if (trace.length && !confirm('Effacer la trace ?')) return; trace = []; track.setLatLngs([]); $('traceStatus').textContent = 'Trace vide.'; };
+setInterval(() => { try { localStorage.setItem('azzuraTrace', JSON.stringify(trace)); } catch {} }, 30000);
+addEventListener('pagehide', () => { try { localStorage.setItem('azzuraTrace', JSON.stringify(trace)); } catch {} });
+
+function fill() {
+  let s = $('plist');
+  s.innerHTML = '<option value="">— Choisir une bouée —</option>';
+  buoys.forEach((b, i) => { let o = document.createElement('option'); o.value = i; o.textContent = b.name; s.appendChild(o); });
+}
+function persist() { try { localStorage.setItem('azzuraBuoys', JSON.stringify(buoys)); } catch {} }
+function saveBuoy() {
+  if (!buoy) return toast('Pose une bouée sur la carte d’abord');
+  let name = $('pname').value.trim() || 'Bouée ' + (buoys.length + 1);
+  buoy = { ...buoy, name }; buoys.push({ ...buoy }); persist(); fill();
+  $('activeName').textContent = 'Bouée active : ' + name;
+  toast('Bouée enregistrée : ' + name);
+}
+$('save').onclick = $('saveQuick').onclick = saveBuoy;
+$('use').onclick = () => {
+  if ($('plist').value === '') return;
+  setFollow(false); firstFix = false; setBuoy({ ...buoys[+$('plist').value] }); tab('carte'); $('show').click();
+};
+$('del').onclick = () => {
+  if ($('plist').value === '') return;
+  const b=buoys[+$('plist').value];
+  if(!confirm('Supprimer la bouée « '+(b&&b.name||'Bouée')+' » ?')) return;
+  buoys.splice(+$('plist').value, 1); persist(); fill();
+};
+$('manual').onclick = () => {
+  let la = parseFloat($('lat').value.replace(',', '.')), lo = parseFloat($('lon').value.replace(',', '.'));
+  if (!isFinite(la) || !isFinite(lo)) return;
+  firstFix = false; setBuoy({ lat: la, lng: lo }); tab('carte'); $('show').click();
+};
+['twd', 'angle'].forEach(id => $(id).addEventListener('input', () => {
+  try { localStorage.setItem('azzuraSet', JSON.stringify({ twd: $('twd').value, angle: $('angle').value })); } catch {}
+  updateLaylines();
+}));
+$('hdg').addEventListener('input', () => updateLaylines());
+setInterval(() => updateLaylines(), 1000);
+$('coastReload').onclick = () => loadCoast(true, visibleBBOX());
+$('coastLoadVisible').onclick = () => loadCoast(true, visibleBBOX());
+$('gpxBtn').onclick = () => {
+  if (!trace.length) return toast('Trace vide');
+  let xml = '<?xml version="1.0" encoding="UTF-8"?><gpx xmlns="http://www.topografix.com/GPX/1/1" version="1.1" creator="Azzura Regatta & Laylines"><trk><trkseg>' +
+    trace.map(p => '<trkpt lat="' + p[0] + '" lon="' + p[1] + '"><time>' + new Date(p[2]).toISOString() + '</time></trkpt>').join('') +
+    '</trkseg></trk></gpx>';
+  let url = URL.createObjectURL(new Blob([xml], { type: 'application/gpx+xml' })), a = document.createElement('a');
+  a.href = url; a.download = 'azzura-trace.gpx'; a.click(); setTimeout(() => URL.revokeObjectURL(url), 1000);
+};
+
+/* Initialisation globale */
+loadLine();
+drawStartLine();
+$('timer').textContent = fmt(countdown);
+updateDepart();
+fill();
+updateLaylines(true);
+fillZones();
+loadCoast(false, visibleBBOX(), true);
+if (trace.length) $('traceStatus').textContent = 'Trace reprise : ' + trace.length + ' points.';
+restoreTimerState();
+</script>
+<div id="helpSwipeTip" style="display:none">En plein écran, balaye le petit bandeau gris vers la gauche ou la droite pour atteindre les autres boutons.</div>
+</body>
+</html>
